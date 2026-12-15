@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#2b1d14">
+<title>Dama</title>
+<style>
+@font-face{font-family:Fraunces;font-weight:600;src:url(fonts/fraunces-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:400;src:url(fonts/inter-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:600;src:url(fonts/inter-latin-600-normal.woff2) format('woff2')}
+:root{--bg:#1d1611;--panel:#2b2019;--ink:#f3e9dc;--mute:#b9a690;--accent:#e0a458;--light:#ecd9b8;--dark:#8a5a3b;--must:#ff7a59}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;background:radial-gradient(120% 80% at 50% 0%,#3a2a1f 0%,var(--bg) 60%);color:var(--ink);font-family:Inter,system-ui,sans-serif}
+.app{max-width:640px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;padding:14px 12px 18px;gap:12px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:26px;margin:0;letter-spacing:.3px}
+#vname{color:var(--mute);font-size:13px;margin-top:2px}
+.icon{background:var(--panel);border:1px solid #4a3a2e;color:var(--ink);border-radius:12px;height:42px;min-width:42px;padding:0 12px;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit}
+.icon:disabled{opacity:.4}
+.score{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border-radius:14px;padding:10px 14px;border:1px solid #3d2f25}
+.pl{display:flex;align-items:center;gap:8px;font-weight:600;opacity:.6;transition:.2s}
+.pl.on{opacity:1}
+.mini{width:18px;height:18px;border-radius:50%}
+.mini.w{background:#f6efe4;box-shadow:inset 0 -2px 0 #c9b9a3}
+.mini.b{background:#3b1f1a;box-shadow:inset 0 -2px 0 #1a0c09,0 0 0 1px #6a3f33}
+.pl.on .mini{outline:2px solid var(--accent);outline-offset:2px}
+.status{text-align:center;font-size:14px;color:var(--mute);min-height:20px}
+.status.over{color:var(--accent);font-weight:600;font-size:17px}
+.wrap{display:flex;justify-content:center}
+.board{position:relative;width:min(100%,calc(100vh - 250px));aspect-ratio:1;display:grid;border-radius:10px;overflow:hidden;box-shadow:0 0 0 6px #4a2f1f,0 0 0 8px #2a1a10,0 18px 40px rgba(0,0,0,.5);touch-action:manipulation;min-width:260px}
+.sq{position:relative;min-width:0;min-height:0;overflow:visible;transition:background-color .35s}
+.light{background:var(--light)}
+.dark{background:var(--dark)}
+.o1{background:#c9a27a}.o2{background:#b88d64}
+.orth .sq{box-shadow:inset 0 0 0 .5px rgba(60,35,20,.35)}
+.sq.last{background-image:linear-gradient(rgba(255,214,120,.28),rgba(255,214,120,.28))}
+.sq.via{background-image:linear-gradient(rgba(120,200,255,.3),rgba(120,200,255,.3))}
+.dot{position:absolute;left:34%;top:34%;width:32%;height:32%;border-radius:50%;animation:fadein .35s ease;background:rgba(255,236,170,.85);box-shadow:0 0 10px rgba(255,220,130,.9);pointer-events:none}
+.sq.target{cursor:pointer}
+.pc{position:absolute;left:10%;top:10%;width:80%;height:80%;border-radius:50%;transition:transform .3s cubic-bezier(.3,.7,.3,1),opacity .4s,outline-color .3s}
+.pc.fly{z-index:5;left:0;top:0;pointer-events:none;transition:none}
+.pc.promo{animation:promo .6s ease}
+.pc.w{background:radial-gradient(circle at 35% 30%,#fffaf2,#e6d8c3 60%,#c8b59b);box-shadow:0 3px 0 #a8937a,0 5px 8px rgba(0,0,0,.4)}
+.pc.b{background:radial-gradient(circle at 35% 30%,#7a3a2e,#4a211b 60%,#2c120e);box-shadow:0 3px 0 #1a0906,0 5px 8px rgba(0,0,0,.5)}
+.pc::after{content:"";position:absolute;inset:14%;border-radius:50%;border:2px solid rgba(0,0,0,.12)}
+.pc.b::after{border-color:rgba(255,255,255,.1)}
+.pc span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:var(--kfs,20px);line-height:0;z-index:1;color:var(--accent);text-shadow:0 1px 0 rgba(0,0,0,.4)}
+.pc.w span{color:#b87d2e}
+.pc.sel{transform:translateY(-3px) scale(1.06);outline:3px solid #ffd27a;outline-offset:1px}
+.pc.can{outline:2px solid rgba(255,230,160,.45);outline-offset:1px}
+.pc.must{outline:3px solid var(--must);outline-offset:1px;animation:pulse 1.2s infinite}
+.pc.doomed{opacity:.45}
+.pc.ghost{opacity:.5}
+@keyframes fadein{from{opacity:0;transform:scale(.4)}}
+@keyframes promo{40%{transform:scale(1.18)}}
+@keyframes pulse{50%{outline-color:rgba(255,122,89,.3)}}
+.bar{display:flex;gap:8px;justify-content:center}
+.bar .icon{flex:1;max-width:200px}
+.modal{position:fixed;inset:0;background:rgba(10,6,4,.7);display:none;align-items:flex-end;justify-content:center;z-index:9}
+.modal.open{display:flex}
+.sheet{background:var(--panel);width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:20px 18px 26px;max-height:92vh;overflow:auto;border-top:1px solid #4a3a2e}
+.sheet h2{font-family:Fraunces,Georgia,serif;margin:0 0 14px;font-size:22px}
+.row{margin-bottom:14px}
+.row label{display:block;font-size:13px;color:var(--mute);margin-bottom:6px}
+select{width:100%;height:44px;border-radius:10px;background:#1f1712;color:var(--ink);border:1px solid #4a3a2e;padding:0 10px;font-size:16px;font-family:inherit}
+.check{display:flex;align-items:center;gap:10px;font-size:15px}
+.check input{width:20px;height:20px;accent-color:var(--accent)}
+.desc{font-size:13.5px;line-height:1.5;color:#dccbb5;background:#1f1712;border-radius:10px;padding:10px 12px;margin-top:8px}
+.primary{width:100%;height:48px;border:0;border-radius:12px;background:var(--accent);color:#2a1a0e;font-weight:700;font-size:16px;cursor:pointer;margin-top:6px;font-family:inherit}
+.ghostbtn{width:100%;height:44px;border:1px solid #4a3a2e;border-radius:12px;background:transparent;color:var(--ink);font-size:15px;margin-top:8px;cursor:pointer;font-family:inherit}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div><h1>Dama</h1><div id="vname"></div></div>
+    <div style="display:flex;gap:8px"><button class="icon" id="rulesbtn" aria-label="Regole">?</button><button class="icon" id="opts" aria-label="Impostazioni">⚙︎</button></div>
+  </header>
+  <div class="score">
+    <div class="pl" id="turnw"><div class="mini w"></div>Bianco <span id="cw"></span></div>
+    <div class="pl" id="turnb"><span id="cb"></span> Nero<div class="mini b"></div></div>
+  </div>
+  <div class="status" id="status"></div>
+  <div class="wrap"><div id="board" class="board"></div></div>
+  <div class="bar"><button class="icon" id="undo">↶ Annulla</button><button class="icon" id="newg">Nuova partita</button></div>
+</div>
+
+<div class="modal" id="settings"><div class="sheet">
+  <h2>Impostazioni</h2>
+  <div class="row"><label>Variante</label><select id="svariant"></select><div class="desc" id="vdesc"></div></div>
+  <div class="row"><label>Modalità</label><select id="smode"><option value="cpu">Contro il computer</option><option value="pvp">Due giocatori (stesso telefono)</option></select></div>
+  <div class="row" id="rowcolor"><label>Giochi con</label><select id="scolor"><option value="1">Bianco</option><option value="-1">Nero</option><option value="0">Casuale</option></select></div>
+  <div class="row" id="rowdiff"><label>Difficoltà</label><select id="sdiff"></select></div>
+  <div class="row" id="rowrotate"><label class="check"><input type="checkbox" id="srotate">Ruota la scacchiera a ogni turno</label></div>
+  <div class="row"><label class="check"><input type="checkbox" id="shints">Evidenzia i pezzi che possono muovere</label></div>
+  <button class="primary" id="sapply">Inizia nuova partita</button>
+  <button class="ghostbtn" id="sclose">Chiudi</button>
+</div></div>
+
+<div class="modal" id="rules"><div class="sheet">
+  <h2 id="rtitle"></h2><div class="desc" id="rtext"></div>
+  <button class="ghostbtn" id="rclose">Chiudi</button>
+</div></div>
+<script>
+const VARIANTS = {
+  italiana: { name: 'Italiana', size: 8, rows: 3, flying: false, manBack: false, manCapKing: false, rule: 'italian', first: 1, alt: true,
+    desc: 'Scacchiera 8×8, 12 pezzi a testa, muove il Bianco. Le pedine mangiano solo in avanti e non possono mangiare la dama. La dama si muove di una casella. La presa è obbligatoria con precedenza: più pezzi, poi presa con la dama, poi più dame catturate, poi la dama incontrata per prima.' },
+  inglese: { name: 'Inglese / Americana (Checkers)', size: 8, rows: 3, flying: false, manBack: false, manCapKing: true, rule: 'free', first: -1,
+    desc: 'Scacchiera 8×8, 12 pezzi a testa, muove il Nero. Le pedine mangiano solo in avanti (anche la dama). La dama si muove di una casella in tutte le direzioni. Presa obbligatoria, ma libera scelta tra le prese disponibili.' },
+  internazionale: { name: 'Internazionale (10×10)', size: 10, rows: 4, flying: true, manBack: true, manCapKing: true, rule: 'max', first: 1,
+    desc: 'Scacchiera 10×10, 20 pezzi a testa, muove il Bianco. Dama volante (si muove di quante caselle vuole). Le pedine mangiano anche all\'indietro. Obbligo di presa maggiore. La pedina diventa dama solo se termina la mossa sull\'ultima riga.' },
+  russa: { name: 'Russa', size: 8, rows: 3, flying: true, manBack: true, manCapKing: true, rule: 'free', promoteMid: true, first: 1,
+    desc: 'Scacchiera 8×8, muove il Bianco. Dama volante, le pedine mangiano anche all\'indietro. Libera scelta tra le prese. Se una pedina raggiunge l\'ultima riga durante una presa diventa subito dama e continua a mangiare come dama.' },
+  brasiliana: { name: 'Brasiliana', size: 8, rows: 3, flying: true, manBack: true, manCapKing: true, rule: 'max', first: 1,
+    desc: 'Le regole della Internazionale su scacchiera 8×8: dama volante, pedine che mangiano all\'indietro, obbligo di presa maggiore.' },
+  pool: { name: 'Pool (americana)', size: 8, rows: 3, flying: true, manBack: true, manCapKing: true, rule: 'free', first: -1,
+    desc: 'Scacchiera 8×8, muove il Nero. Dama volante, le pedine mangiano anche all\'indietro. Presa obbligatoria con libera scelta.' },
+  ceca: { name: 'Ceca', size: 8, rows: 3, flying: true, manBack: false, manCapKing: true, rule: 'kingPriority', first: 1,
+    desc: 'Scacchiera 8×8, muove il Bianco. Dama volante, le pedine mangiano solo in avanti. Se possono mangiare sia la dama sia una pedina, è obbligatorio mangiare con la dama.' },
+  canadese: { name: 'Canadese (12×12)', size: 12, rows: 5, flying: true, manBack: true, manCapKing: true, rule: 'max', first: 1,
+    desc: 'Scacchiera 12×12, 30 pezzi a testa. Regole della Internazionale: dama volante, pedine che mangiano all\'indietro, obbligo di presa maggiore.' },
+  turca: { name: 'Turca', size: 8, rows: 2, flying: true, manBack: false, manCapKing: true, rule: 'max', orth: true, immediate: true, first: 1,
+    desc: 'Si gioca su tutte le 64 caselle, 16 pezzi a testa. Movimento orizzontale e verticale: le pedine vanno avanti o di lato, la dama è volante. Obbligo di presa maggiore; i pezzi catturati si tolgono subito e durante la presa è vietato invertire la direzione di 180°.' }
+};
+
+const DIAG = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+const ORTH = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+
+function playable(v, r, c) {
+  if (v.orth) return true;
+  return v.alt ? (r + c) % 2 === 0 : (r + c) % 2 === 1;
+}
+
+function newGame(key) {
+  const v = VARIANTS[key], N = v.size, b = new Int8Array(N * N);
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    if (!playable(v, r, c)) continue;
+    if (v.orth) {
+      if (r === 1 || r === 2) b[r * N + c] = -1;
+      if (r === N - 2 || r === N - 3) b[r * N + c] = 1;
+    } else {
+      if (r < v.rows) b[r * N + c] = -1;
+      if (r >= N - v.rows) b[r * N + c] = 1;
+    }
+  }
+  return { key, v, N, b, side: v.first, quiet: 0 };
+}
+
+function dirsFor(v, piece, capture) {
+  const king = Math.abs(piece) === 2, f = piece > 0 ? -1 : 1;
+  if (v.orth) return king ? ORTH : [[f, 0], [0, -1], [0, 1]];
+  if (king) return DIAG;
+  if (capture && v.manBack) return DIAG;
+  return [[f, -1], [f, 1]];
+}
+
+function capturesFrom(v, N, b0, from) {
+  const piece = b0[from], s = Math.sign(piece);
+  const inb = (r, c) => r >= 0 && c >= 0 && r < N && c < N;
+  const start = b0.slice(); start[from] = 0;
+  const lastRow = s === 1 ? 0 : N - 1;
+  function rec(pos, isKing, caps, capK, path, lastDir, board) {
+    const out = [];
+    const pc = isKing ? 2 * s : s;
+    const r0 = (pos / N) | 0, c0 = pos % N;
+    for (const [dr, dc] of dirsFor(v, pc, true)) {
+      if (v.orth && lastDir && dr === -lastDir[0] && dc === -lastDir[1]) continue;
+      let r = r0 + dr, c = c0 + dc;
+      if (isKing && v.flying) while (inb(r, c) && board[r * N + c] === 0) { r += dr; c += dc; }
+      if (!inb(r, c)) continue;
+      const ci = r * N + c, t = board[ci];
+      if (t === 0 || Math.sign(t) === s || caps.includes(ci)) continue;
+      if (!isKing && !v.manCapKing && Math.abs(t) === 2) continue;
+      const lands = [];
+      let lr = r + dr, lc = c + dc;
+      while (inb(lr, lc) && board[lr * N + lc] === 0) {
+        lands.push(lr * N + lc);
+        if (!(isKing && v.flying)) break;
+        lr += dr; lc += dc;
+      }
+      if (!lands.length) continue;
+      let nb = board;
+      if (v.immediate) { nb = board.slice(); nb[ci] = 0; }
+      const branches = [];
+      for (const L of lands) {
+        let nk = isKing;
+        if (!isKing && v.promoteMid && ((L / N) | 0) === lastRow) nk = true;
+        branches.push(rec(L, nk, caps.concat(ci), capK.concat(Math.abs(t) === 2), path.concat(L), [dr, dc], nb));
+      }
+      const conts = branches.filter(br => br.some(q => q.caps.length > caps.length + 1));
+      for (const br of (conts.length ? conts : branches)) for (const q of br) out.push(q);
+    }
+    if (!out.length && caps.length)
+      out.push({ from, to: pos, path, caps, capK, byKing: Math.abs(piece) === 2, promo: isKing && Math.abs(piece) === 1 });
+    return out;
+  }
+  return rec(from, Math.abs(piece) === 2, [], [], [], null, start);
+}
+
+function cmpItalian(a, b) {
+  if (a.caps.length !== b.caps.length) return a.caps.length - b.caps.length;
+  if (a.byKing !== b.byKing) return a.byKing ? 1 : -1;
+  const ka = a.capK.filter(Boolean).length, kb = b.capK.filter(Boolean).length;
+  if (ka !== kb) return ka - kb;
+  const fa = a.capK.indexOf(true), fb = b.capK.indexOf(true);
+  const sa = fa < 0 ? -99 : -fa, sb = fb < 0 ? -99 : -fb;
+  return sa - sb;
+}
+
+function legalMoves(st) {
+  const { v, N, b, side } = st;
+  let caps = [];
+  for (let i = 0; i < N * N; i++) if (b[i] && Math.sign(b[i]) === side) {
+    const cs = capturesFrom(v, N, b, i);
+    for (const m of cs) caps.push(m);
+  }
+  if (caps.length) {
+    if (v.rule === 'max') {
+      const mx = Math.max(...caps.map(m => m.caps.length));
+      caps = caps.filter(m => m.caps.length === mx);
+    } else if (v.rule === 'italian') {
+      let best = caps[0];
+      for (const m of caps) if (cmpItalian(m, best) > 0) best = m;
+      caps = caps.filter(m => cmpItalian(m, best) === 0);
+    } else if (v.rule === 'kingPriority') {
+      if (caps.some(m => m.byKing)) caps = caps.filter(m => m.byKing);
+    }
+    return caps;
+  }
+  const moves = [];
+  const inb = (r, c) => r >= 0 && c >= 0 && r < N && c < N;
+  for (let i = 0; i < N * N; i++) {
+    const p = b[i];
+    if (!p || Math.sign(p) !== side) continue;
+    const r0 = (i / N) | 0, c0 = i % N, king = Math.abs(p) === 2;
+    for (const [dr, dc] of dirsFor(v, p, false)) {
+      let r = r0 + dr, c = c0 + dc;
+      while (inb(r, c) && b[r * N + c] === 0) {
+        moves.push({ from: i, to: r * N + c, path: [r * N + c], caps: [], capK: [], byKing: king });
+        if (!(king && v.flying)) break;
+        r += dr; c += dc;
+      }
+    }
+  }
+  return moves;
+}
+
+function applyMove(st, m) {
+  const { N } = st, b = st.b.slice();
+  let p = b[m.from];
+  const wasMan = Math.abs(p) === 1;
+  b[m.from] = 0;
+  for (const c of m.caps) b[c] = 0;
+  const row = (m.to / N) | 0;
+  if (wasMan && (m.promo || row === (p > 0 ? 0 : N - 1))) p *= 2;
+  b[m.to] = p;
+  return { key: st.key, v: st.v, N, b, side: -st.side, quiet: (m.caps.length || wasMan) ? 0 : st.quiet + 1 };
+}
+
+const DRAW_PLIES = 50;
+
+function evaluate(st) {
+  const { N, b, v } = st;
+  const kv = v.flying ? 330 : 250;
+  let s = 0;
+  for (let i = 0; i < N * N; i++) {
+    const p = b[i];
+    if (!p) continue;
+    const r = (i / N) | 0, c = i % N;
+    let val;
+    if (Math.abs(p) === 2) val = kv;
+    else {
+      const adv = p > 0 ? (N - 1 - r) : r;
+      val = 100 + adv * 4 + (adv === 0 ? 6 : 0);
+    }
+    const centre = (c > 0 && c < N - 1) ? 2 : 0;
+    s += Math.sign(p) * (val + centre);
+  }
+  return s * st.side;
+}
+
+function search(st, opts) {
+  const deadline = Date.now() + (opts.time || 1000);
+  const maxDepth = opts.depth || 4;
+  let nodes = 0, timeout = false;
+  function negamax(s, depth, alpha, beta, ply) {
+    if ((++nodes & 1023) === 0 && Date.now() > deadline) { timeout = true; return 0; }
+    const ms = legalMoves(s);
+    if (!ms.length) return -100000 + ply;
+    if (s.quiet >= DRAW_PLIES) return 0;
+    if (depth <= 0 && !ms[0].caps.length) return evaluate(s);
+    if (depth <= -6) return evaluate(s);
+    let best = -Infinity;
+    for (const m of ms) {
+      const sc = -negamax(applyMove(s, m), depth - 1, -beta, -alpha, ply + 1);
+      if (timeout) return 0;
+      if (sc > best) best = sc;
+      if (sc > alpha) alpha = sc;
+      if (alpha >= beta) break;
+    }
+    return best;
+  }
+  let root = legalMoves(st);
+  if (root.length <= 1) return root[0] || null;
+  let bestMove = root[(Math.random() * root.length) | 0];
+  for (let d = 1; d <= maxDepth; d++) {
+    let bestSc = -Infinity, cand = null, scored = [];
+    for (const m of root) {
+      let sc = -negamax(applyMove(st, m), d - 1, -Infinity, -bestSc + 1, 1);
+      if (timeout) break;
+      if (opts.noise) sc += Math.random() * opts.noise;
+      scored.push([sc, m]);
+      if (sc > bestSc) { bestSc = sc; cand = m; }
+    }
+    if (timeout) break;
+    bestMove = cand;
+    scored.sort((a, b) => b[0] - a[0]);
+    root = scored.map(x => x[1]);
+    if (bestSc > 90000) break;
+  }
+  return bestMove;
+}
+
+const $ = id => document.getElementById(id);
+const DIFF = [
+  { name: 'Facile', depth: 1, time: 300, noise: 80 },
+  { name: 'Medio', depth: 3, time: 600, noise: 15 },
+  { name: 'Difficile', depth: 6, time: 1200 },
+  { name: 'Esperto', depth: 14, time: 2500 }
+];
+let cfg = { variant: 'italiana', mode: 'cpu', color: 1, diff: 1, hints: true, rotate: false };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('dama-cfg') || '{}')); } catch (e) {}
+if (!VARIANTS[cfg.variant]) cfg.variant = 'italiana';
+let animating = false, promoAt = -1;
+let st, legal, history, sel = null, prefix = [], last = null, over = null, human = 1, thinking = false, token = 0;
+
+function saveCfg() { try { localStorage.setItem('dama-cfg', JSON.stringify(cfg)); } catch (e) {} }
+const sideName = s => s === 1 ? 'Bianco' : 'Nero';
+
+function start() {
+  token++; animating = false; thinking = false;
+  st = newGame(cfg.variant);
+  human = cfg.color === 0 ? (Math.random() < .5 ? 1 : -1) : cfg.color;
+  history = []; sel = null; prefix = []; last = null; over = null;
+  refresh();
+}
+function refresh() {
+  legal = legalMoves(st);
+  if (!legal.length) over = 'Vince il ' + sideName(-st.side) + '!';
+  else if (st.quiet >= DRAW_PLIES) over = 'Patta (troppe mosse di sole dame senza prese)';
+  render();
+  if (!over && cfg.mode === 'cpu' && st.side !== human) cpuTurn();
+}
+function cpuTurn() {
+  thinking = true; render();
+  const my = token;
+  setTimeout(() => {
+    const d = DIFF[cfg.diff];
+    const m = search(st, { depth: d.depth, time: d.time, noise: d.noise });
+    if (my !== token) return;
+    thinking = false;
+    if (m) play(m, true);
+  }, 500);
+}
+const STEP_MS = 420;
+function play(m, cpu) {
+  if (animating) return;
+  animating = true;
+  const board = $('board');
+  const sqEl = i => board.querySelector(`.sq[data-i="${i}"]`);
+  const pcEl = sqEl(m.from).querySelector('.pc');
+  const pts = [m.from, ...m.path].map(i => { const e = sqEl(i); return [e.offsetLeft, e.offsetTop, e.offsetWidth]; });
+  const fly = pcEl.cloneNode(true);
+  fly.className = pcEl.className.replace(/\b(sel|must|can|ghost|doomed)\b/g, '') + ' fly';
+  const w = pts[0][2];
+  fly.style.width = fly.style.height = (w * .8) + 'px';
+  board.appendChild(fly);
+  pcEl.style.visibility = 'hidden';
+  board.querySelectorAll('.dot').forEach(d => d.remove());
+  const at = p => `translate(${p[0] + w * .1}px,${p[1] + w * .1}px)`;
+  const frames = [];
+  pts.forEach((p, k) => {
+    if (k && m.caps.length) frames.push({ transform: at(p) + ' scale(1.08)', offset: (k - .5) / (pts.length - 1) });
+    frames.push({ transform: at(p) + ' scale(1)', offset: k / (pts.length - 1) });
+  });
+  const steps = pts.length - 1, dur = STEP_MS * steps + (m.caps.length ? 0 : 60);
+  const anim = fly.animate(frames, { duration: dur, easing: 'ease-in-out', fill: 'forwards' });
+  m.caps.forEach((c, k) => {
+    const e = sqEl(c) && sqEl(c).querySelector('.pc');
+    if (e) setTimeout(() => { e.style.transition = 'opacity .35s, transform .35s'; e.style.opacity = '0'; e.style.transform = 'scale(.6)'; }, STEP_MS * (k + .5));
+  });
+  const p0 = st.b[m.from], my = token;
+  anim.onfinish = () => {
+    if (my !== token) { animating = false; return; }
+    history.push({ st, last });
+    st = applyMove(st, m); last = m; sel = null; prefix = [];
+    promoAt = (Math.abs(p0) === 1 && Math.abs(st.b[m.to]) === 2) ? m.to : -1;
+    animating = false;
+    refresh();
+  };
+}
+function undo() {
+  if (!history.length || thinking || animating) return;
+  token++;
+  let h = history.pop();
+  if (cfg.mode === 'cpu') while (h.st.side !== human && history.length) h = history.pop();
+  if (cfg.mode === 'cpu' && h.st.side !== human) { history.push(h); return; }
+  st = h.st; last = h.last; over = null; sel = null; prefix = [];
+  refresh();
+}
+function prefixOk(m) { for (let i = 0; i < prefix.length; i++) if (m.path[i] !== prefix[i]) return false; return true; }
+
+function tap(i) {
+  if (over || thinking || animating) return;
+  if (cfg.mode === 'cpu' && st.side !== human) return;
+  if (sel !== null) {
+    const next = legal.filter(m => m.from === sel && prefixOk(m) && m.path[prefix.length] === i);
+    if (next.length) {
+      const np = prefix.concat(i);
+      const done = next.filter(m => m.path.length === np.length);
+      if (done.length) { play(done[0]); return; }
+      prefix = np; render(); return;
+    }
+    if (prefix.length) return;
+  }
+  if (legal.some(m => m.from === i)) { sel = (sel === i ? null : i); prefix = []; }
+  else sel = null;
+  render();
+}
+
+function flipped() {
+  if (cfg.mode === 'cpu') return human === -1;
+  return cfg.rotate && st.side === -1;
+}
+
+function render() {
+  const { N, b, v } = st;
+  const board = $('board');
+  board.style.gridTemplateColumns = board.style.gridTemplateRows = `repeat(${N},minmax(0,1fr))`;
+  board.className = 'board' + (v.orth ? ' orth' : '');
+  const fl = flipped();
+  const movable = new Set(legal.map(m => m.from));
+  const cands = sel !== null ? legal.filter(m => m.from === sel && prefixOk(m)) : [];
+  const targets = new Set(cands.map(m => m.path[prefix.length]));
+  const pending = new Set(); cands.forEach(m => { if (cands.length === 1 || prefix.length) m.caps.slice(0, prefix.length + (cands.length === 1 ? 99 : 0)).forEach(c => pending.add(c)); });
+  const lastSq = new Set(last ? [last.from, ...last.path] : []);
+  const html = [];
+  for (let vr = 0; vr < N; vr++) for (let vc = 0; vc < N; vc++) {
+    const r = fl ? N - 1 - vr : vr, c = fl ? N - 1 - vc : vc, i = r * N + c;
+    const dark = v.orth ? true : playable(v, r, c);
+    let cls = 'sq ' + (v.orth ? ((r + c) % 2 ? 'o1' : 'o2') : (dark ? 'dark' : 'light'));
+    if (lastSq.has(i)) cls += ' last';
+    if (prefix.includes(i)) cls += ' via';
+    if (targets.has(i)) cls += ' target';
+    let inner = '';
+    const p = b[i];
+    if (p) {
+      let pc = 'pc ' + (p > 0 ? 'w' : 'b');
+      if (Math.abs(p) === 2) pc += ' king';
+      if (i === sel) pc += ' sel';
+      else if (cfg.hints && movable.has(i) && !over && !thinking && (cfg.mode !== 'cpu' || st.side === human)) pc += legal[0].caps.length ? ' must' : ' can';
+      if (pending.has(i)) pc += ' doomed';
+      if (i === promoAt) pc += ' promo';
+      if (sel !== null && prefix.length && i === sel) pc += ' ghost';
+      inner = `<div class="${pc}">${Math.abs(p) === 2 ? '<span>♛</span>' : ''}</div>`;
+    }
+    if (targets.has(i)) inner += '<div class="dot"></div>';
+    html.push(`<div class="${cls}" data-i="${i}">${inner}</div>`);
+  }
+  board.innerHTML = html.join('');
+  promoAt = -1;
+  board.style.setProperty('--kfs', (board.clientWidth / N * .42) + 'px');
+  let w = 0, bl = 0, wk = 0, bk = 0;
+  for (const p of b) { if (p > 0) { w++; if (p === 2) wk++; } else if (p < 0) { bl++; if (p === -2) bk++; } }
+  $('cw').textContent = w + (wk ? ` (${wk}♛)` : '');
+  $('cb').textContent = bl + (bk ? ` (${bk}♛)` : '');
+  $('vname').textContent = v.name;
+  let msg;
+  if (over) msg = over;
+  else if (thinking) msg = 'Il computer sta pensando…';
+  else if (cfg.mode === 'cpu') msg = st.side === human ? 'Tocca a te (' + sideName(human) + ')' : 'Turno del computer';
+  else msg = 'Tocca al ' + sideName(st.side);
+  if (!over && !thinking && legal.length && legal[0].caps.length && (cfg.mode !== 'cpu' || st.side === human)) msg += ' · presa obbligatoria';
+  $('status').textContent = msg;
+  $('status').className = 'status' + (over ? ' over' : '');
+  $('turnw').classList.toggle('on', !over && st.side === 1);
+  $('turnb').classList.toggle('on', !over && st.side === -1);
+  $('undo').disabled = !history.length || thinking;
+}
+
+$('board').addEventListener('click', e => { const s = e.target.closest('.sq'); if (s) tap(+s.dataset.i); });
+$('undo').onclick = undo;
+$('newg').onclick = () => { animating = false; start(); };
+window.addEventListener('resize', () => st && render());
+
+// impostazioni
+const vsel = $('svariant');
+for (const k in VARIANTS) vsel.insertAdjacentHTML('beforeend', `<option value="${k}">${VARIANTS[k].name}</option>`);
+DIFF.forEach((d, i) => $('sdiff').insertAdjacentHTML('beforeend', `<option value="${i}">${d.name}</option>`));
+function syncForm() {
+  vsel.value = cfg.variant; $('smode').value = cfg.mode; $('scolor').value = cfg.color; $('sdiff').value = cfg.diff;
+  $('shints').checked = cfg.hints; $('srotate').checked = cfg.rotate; showDesc(); toggleRows();
+}
+function showDesc() { const v = VARIANTS[vsel.value]; $('vdesc').textContent = v.desc; }
+function toggleRows() { const cpu = $('smode').value === 'cpu'; $('rowcolor').hidden = !cpu; $('rowdiff').hidden = !cpu; $('rowrotate').hidden = cpu; }
+vsel.onchange = showDesc; $('smode').onchange = toggleRows;
+$('opts').onclick = () => { syncForm(); $('settings').classList.add('open'); };
+$('sclose').onclick = () => $('settings').classList.remove('open');
+$('sapply').onclick = () => {
+  cfg = { variant: vsel.value, mode: $('smode').value, color: +$('scolor').value, diff: +$('sdiff').value, hints: $('shints').checked, rotate: $('srotate').checked };
+  saveCfg(); $('settings').classList.remove('open'); start();
+};
+$('rulesbtn').onclick = () => { $('rtitle').textContent = st.v.name; $('rtext').textContent = st.v.desc; $('rules').classList.add('open'); };
+$('rclose').onclick = () => $('rules').classList.remove('open');
+
+// tasto Indietro di Android: chiude prima le finestre aperte
+window.damaBack = () => {
+  const open = document.querySelector('.modal.open');
+  if (open) { open.classList.remove('open'); return true; }
+  if (sel !== null) { sel = null; prefix = []; render(); return true; }
+  return false;
+};
+start();
+</script></body></html>
