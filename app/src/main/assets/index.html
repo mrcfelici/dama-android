@@ -69,6 +69,7 @@ select{width:100%;height:44px;border-radius:10px;background:#1f1712;color:var(--
 .desc{font-size:13.5px;line-height:1.5;color:#dccbb5;background:#1f1712;border-radius:10px;padding:10px 12px;margin-top:8px}
 .primary{width:100%;height:48px;border:0;border-radius:12px;background:var(--accent);color:#2a1a0e;font-weight:700;font-size:16px;cursor:pointer;margin-top:6px;font-family:inherit}
 .ghostbtn{width:100%;height:44px;border:1px solid #4a3a2e;border-radius:12px;background:transparent;color:var(--ink);font-size:15px;margin-top:8px;cursor:pointer;font-family:inherit}
+.ver{text-align:center;color:var(--mute);font-size:12px;margin-top:8px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -96,6 +97,7 @@ select{width:100%;height:44px;border-radius:10px;background:#1f1712;color:var(--
   <div class="row" id="rowrotate"><label class="check"><input type="checkbox" id="srotate">Ruota la scacchiera a ogni turno</label></div>
   <div class="row"><label class="check"><input type="checkbox" id="shints">Evidenzia i pezzi che possono muovere</label></div>
   <button class="primary" id="sapply">Inizia nuova partita</button>
+  <div class="row" id="rowupd" hidden style="margin-top:14px"><button class="ghostbtn" id="supd">Controlla aggiornamenti</button><div class="ver" id="sver"></div></div>
   <button class="ghostbtn" id="sclose">Chiudi</button>
 </div></div>
 
@@ -514,6 +516,13 @@ $('sapply').onclick = () => {
 };
 $('rulesbtn').onclick = () => { $('rtitle').textContent = st.v.name; $('rtext').textContent = st.v.desc; $('rules').classList.add('open'); };
 $('rclose').onclick = () => $('rules').classList.remove('open');
+
+// app Android: versione e controllo aggiornamenti
+if (window.DamaApp) {
+  $('rowupd').hidden = false;
+  try { $('sver').textContent = 'Versione ' + DamaApp.version(); } catch (e) {}
+  $('supd').onclick = () => { $('settings').classList.remove('open'); DamaApp.checkUpdates(); };
+}
 
 // tasto Indietro di Android: chiude prima le finestre aperte
 window.damaBack = () => {
