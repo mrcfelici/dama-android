@@ -24,4 +24,5 @@ echo "=== CRASH ==="
 cat crash.txt
 echo "=== LOG APP ==="
 grep -iE "damavarianti|AndroidRuntime|FATAL|chromium" logcat.txt | tail -80
+if grep -q 'FATAL EXCEPTION' crash.txt; then echo 'CRASH RILEVATO'; exit 1; fi
 exit 0
