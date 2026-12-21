@@ -69,7 +69,26 @@ select{width:100%;height:44px;border-radius:10px;background:#1f1712;color:var(--
 .desc{font-size:13.5px;line-height:1.5;color:#dccbb5;background:#1f1712;border-radius:10px;padding:10px 12px;margin-top:8px}
 .primary{width:100%;height:48px;border:0;border-radius:12px;background:var(--accent);color:#2a1a0e;font-weight:700;font-size:16px;cursor:pointer;margin-top:6px;font-family:inherit}
 .ghostbtn{width:100%;height:44px;border:1px solid #4a3a2e;border-radius:12px;background:transparent;color:var(--ink);font-size:15px;margin-top:8px;cursor:pointer;font-family:inherit}
+.sq.hint{background-image:linear-gradient(rgba(120,255,170,.35),rgba(120,255,170,.35))}
+.bar .icon{font-size:14px;padding:0 8px;white-space:nowrap;flex:1 1 0;min-width:0}
 .ver{text-align:center;color:var(--mute);font-size:12px;margin-top:8px}
+.ghostbtn:disabled{opacity:.4}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:#3a2b20;color:var(--ink);border:1px solid #5a4636;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.3s;z-index:20;max-width:90vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.modal.center{align-items:center}
+.modal.center .sheet{border-radius:20px;max-width:380px;margin:16px;text-align:center}
+.endicon{font-size:46px;line-height:1;margin-bottom:6px}
+.endsub{color:var(--mute);font-size:14px;margin:-6px 0 16px}
+.menu .ghostbtn{text-align:left;padding:0 14px}
+.danger{color:#ff9a80!important;border-color:#6a3a30!important}
+@media (orientation:landscape) and (max-height:620px){
+  .app{max-width:none;display:grid;grid-template-columns:auto minmax(230px,330px);grid-template-areas:"board header" "board score" "board status" "board bar" "board .";grid-template-rows:auto auto auto auto 1fr;column-gap:18px;row-gap:10px;justify-content:center;align-content:center;min-height:100vh;padding:10px 14px}
+  header{grid-area:header}.score{grid-area:score}.status{grid-area:status}.bar{grid-area:bar;flex-wrap:wrap}
+  .wrap{grid-area:board;align-items:center}
+  .board{width:calc(100vh - 36px);min-width:0}
+  .bar .icon{max-width:none}
+  .sheet{max-height:100vh}
+}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -85,7 +104,7 @@ select{width:100%;height:44px;border-radius:10px;background:#1f1712;color:var(--
   </div>
   <div class="status" id="status"></div>
   <div class="wrap"><div id="board" class="board"></div></div>
-  <div class="bar"><button class="icon" id="undo">↶ Annulla</button><button class="icon" id="newg">Nuova partita</button></div>
+  <div class="bar"><button class="icon" id="undo">↶ Annulla</button><button class="icon" id="hintb">💡 Suggerisci</button><button class="icon" id="gamem">Partita ▾</button></div>
 </div>
 
 <div class="modal" id="settings"><div class="sheet">
@@ -105,7 +124,24 @@ select{width:100%;height:44px;border-radius:10px;background:#1f1712;color:var(--
   <h2 id="rtitle"></h2><div class="desc" id="rtext"></div>
   <button class="ghostbtn" id="rclose">Chiudi</button>
 </div></div>
-<script>
+<div class="modal" id="gmenu"><div class="sheet menu">
+  <h2>Partita</h2>
+  <button class="ghostbtn" id="mnew">＋ Nuova partita</button>
+  <button class="ghostbtn" id="mdraw">½ Proponi la patta</button>
+  <button class="ghostbtn danger" id="mresign">⚑ Abbandona</button>
+  <button class="ghostbtn" id="mclose" style="text-align:center">Chiudi</button>
+</div></div>
+
+<div class="modal center" id="dialog"><div class="sheet">
+  <div class="endicon" id="dicon"></div>
+  <h2 id="dtitle"></h2><div class="endsub" id="dtext"></div>
+  <button class="primary" id="dok"></button>
+  <button class="ghostbtn" id="dalt"></button>
+  <button class="ghostbtn" id="dcancel"></button>
+</div></div>
+
+<div class="toast" id="toast"></div>
+<script id="engine">
 const VARIANTS = {
   italiana: { name: 'Italiana', size: 8, rows: 3, flying: false, manBack: false, manCapKing: false, rule: 'italian', first: 1, alt: true,
     desc: 'Scacchiera 8×8, 12 pezzi a testa, muove il Bianco. Le pedine mangiano solo in avanti e non possono mangiare la dama. La dama si muove di una casella. La presa è obbligatoria con precedenza: più pezzi, poi presa con la dama, poi più dame catturate, poi la dama incontrata per prima.' },
@@ -158,9 +194,27 @@ function dirsFor(v, piece, capture) {
   return [[f, -1], [f, 1]];
 }
 
+// controllo veloce: il pezzo ha almeno una presa al primo salto?
+function canCapture(v, N, b, from) {
+  const p = b[from], s = Math.sign(p), king = Math.abs(p) === 2;
+  const r0 = (from / N) | 0, c0 = from % N;
+  for (const [dr, dc] of dirsFor(v, p, true)) {
+    let r = r0 + dr, c = c0 + dc;
+    if (king && v.flying) while (r >= 0 && c >= 0 && r < N && c < N && b[r * N + c] === 0) { r += dr; c += dc; }
+    if (r < 0 || c < 0 || r >= N || c >= N) continue;
+    const t = b[r * N + c];
+    if (t === 0 || Math.sign(t) === s) continue;
+    if (!king && !v.manCapKing && Math.abs(t) === 2) continue;
+    const lr = r + dr, lc = c + dc;
+    if (lr >= 0 && lc >= 0 && lr < N && lc < N && b[lr * N + lc] === 0) return true;
+  }
+  return false;
+}
+
 function capturesFrom(v, N, b0, from) {
   const piece = b0[from], s = Math.sign(piece);
   const inb = (r, c) => r >= 0 && c >= 0 && r < N && c < N;
+  if (!canCapture(v, N, b0, from)) return [];
   const start = b0.slice(); start[from] = 0;
   const lastRow = s === 1 ? 0 : N - 1;
   function rec(pos, isKing, caps, capK, path, lastDir, board) {
@@ -262,114 +316,257 @@ function applyMove(st, m) {
 }
 
 const DRAW_PLIES = 50;
+const WIN = 100000;
 
+// ---- hash delle posizioni (Zobrist, 53 bit) ----
+const ZOB = {};
+function zobTable(N) {
+  if (ZOB[N]) return ZOB[N];
+  let seed = 0x9e3779b9 ^ N;
+  const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed >>> 0; };
+  const t = { a: new Uint32Array(N * N * 4), b: new Uint32Array(N * N * 4), sa: rnd(), sb: rnd() };
+  for (let i = 0; i < t.a.length; i++) { t.a[i] = rnd(); t.b[i] = rnd(); }
+  return (ZOB[N] = t);
+}
+const PIDX = { 1: 0, 2: 1, '-1': 2, '-2': 3 };
+function hashOf(st) {
+  if (st.h !== undefined) return st.h;
+  const { N, b } = st, t = zobTable(N);
+  let ha = 0, hb = 0;
+  for (let i = 0; i < N * N; i++) if (b[i]) { const k = i * 4 + PIDX[b[i]]; ha ^= t.a[k]; hb ^= t.b[k]; }
+  if (st.side < 0) { ha ^= t.sa; hb ^= t.sb; }
+  return (st.h = (ha >>> 0) * 2097152 + (hb & 0x1fffff));
+}
+
+// ---- valutazione ----
 function evaluate(st) {
   const { N, b, v } = st;
-  const kv = v.flying ? 330 : 250;
-  let s = 0;
+  const kv = v.flying ? 310 : (v.manCapKing ? 210 : 260);
+  const back = [N - 1, 0]; // riga di partenza del Bianco e del Nero
+  let s = 0, wn = 0, bn = 0, wk = 0, bk = 0;
+  const mid = (N - 1) / 2;
   for (let i = 0; i < N * N; i++) {
     const p = b[i];
     if (!p) continue;
-    const r = (i / N) | 0, c = i % N;
+    const r = (i / N) | 0, c = i % N, side = p > 0 ? 1 : -1;
     let val;
-    if (Math.abs(p) === 2) val = kv;
-    else {
-      const adv = p > 0 ? (N - 1 - r) : r;
-      val = 100 + adv * 4 + (adv === 0 ? 6 : 0);
+    if (p === 2 || p === -2) {
+      val = kv;
+      if (side > 0) wk++; else bk++;
+      // la dama al centro controlla più diagonali
+      val += 6 - (Math.abs(r - mid) + Math.abs(c - mid)) * 0.8;
+    } else {
+      if (side > 0) wn++; else bn++;
+      const adv = side > 0 ? (N - 1 - r) : r;
+      val = 100 + adv * 5;
+      if (adv === N - 2) val += 14;                       // a un passo dalla promozione
+      if (r === back[side > 0 ? 0 : 1]) val += 8;         // difesa della riga di fondo
+      if (v.orth) val += 3 - Math.abs(c - mid) * 0.6;
+      else if (c > 0 && c < N - 1) val += 3 + (Math.abs(c - mid) < 2 ? 3 : 0);
     }
-    const centre = (c > 0 && c < N - 1) ? 2 : 0;
-    s += Math.sign(p) * (val + centre);
+    s += side * val;
   }
+  // in vantaggio conviene semplificare: bonus quando ci sono meno pezzi
+  const total = wn + bn + wk + bk, diff = (wn + wk * 2) - (bn + bk * 2);
+  if (diff) s += Math.sign(diff) * Math.max(0, (v.rows * N - total)) * 2;
   return s * st.side;
 }
+
+// ---- ricerca: alpha-beta con iterative deepening, tabella trasposizioni e history ----
+let TT = new Map(), TT_KEY = null;
+const HIST = new Map();
+const EXACT = 0, LOWER = 1, UPPER = 2;
 
 function search(st, opts) {
   const deadline = Date.now() + (opts.time || 1000);
   const maxDepth = opts.depth || 4;
+  if (TT_KEY !== st.key || TT.size > 400000) { TT = new Map(); HIST.clear(); TT_KEY = st.key; }
   let nodes = 0, timeout = false;
+  const line = (opts.rep || []).slice(-16); // posizioni già viste in partita
+
+  function order(ms, bestIdx) {
+    const sc = ms.map((m, i) => (i === bestIdx ? 1e9 : 0) + m.caps.length * 1000 + (HIST.get(m.from * 4096 + m.to) || 0));
+    return ms.map((m, i) => i).sort((a, b) => sc[b] - sc[a]);
+  }
+
   function negamax(s, depth, alpha, beta, ply) {
     if ((++nodes & 1023) === 0 && Date.now() > deadline) { timeout = true; return 0; }
+    const key = hashOf(s);
+    if (ply > 0 && line.includes(key)) return 0; // ripetizione: patta
     const ms = legalMoves(s);
-    if (!ms.length) return -100000 + ply;
+    if (!ms.length) return -WIN + ply;
     if (s.quiet >= DRAW_PLIES) return 0;
-    if (depth <= 0 && !ms[0].caps.length) return evaluate(s);
-    if (depth <= -6) return evaluate(s);
-    let best = -Infinity;
-    for (const m of ms) {
-      const sc = -negamax(applyMove(s, m), depth - 1, -beta, -alpha, ply + 1);
-      if (timeout) return 0;
-      if (sc > best) best = sc;
-      if (sc > alpha) alpha = sc;
-      if (alpha >= beta) break;
+    const capture = ms[0].caps.length > 0;
+    if (depth <= 0 && !capture) return evaluate(s);
+    if (depth <= -10) return evaluate(s);
+    const e = TT.get(key);
+    if (e && e.d >= depth && ply > 0) {
+      if (e.f === EXACT) return e.s;
+      if (e.f === LOWER && e.s > alpha) alpha = e.s;
+      else if (e.f === UPPER && e.s < beta) beta = e.s;
+      if (alpha >= beta) return e.s;
     }
+    const a0 = alpha;
+    let best = -Infinity, bestIdx = 0;
+    const ext = ms.length === 1 && ply < 40 ? 1 : 0; // mossa forzata: non consuma profondità
+    line.push(key);
+    for (const i of order(ms, e ? e.m : -1)) {
+      const m = ms[i];
+      const sc = -negamax(applyMove(s, m), depth - 1 + ext, -beta, -alpha, ply + 1);
+      if (timeout) { line.pop(); return 0; }
+      if (sc > best) { best = sc; bestIdx = i; }
+      if (sc > alpha) alpha = sc;
+      if (alpha >= beta) {
+        if (!m.caps.length) { const hk = m.from * 4096 + m.to; HIST.set(hk, (HIST.get(hk) || 0) + depth * depth); }
+        break;
+      }
+    }
+    line.pop();
+    if (depth > 0) TT.set(key, { d: depth, s: best, f: best <= a0 ? UPPER : best >= beta ? LOWER : EXACT, m: bestIdx });
     return best;
   }
+
   let root = legalMoves(st);
-  if (root.length <= 1) return root[0] || null;
-  let bestMove = root[(Math.random() * root.length) | 0];
+  if (!root.length) return null;
+  if (root.length === 1) return root[0];
+  let bestMove = root[(Math.random() * root.length) | 0], bestScore = 0;
+  line.push(hashOf(st));
   for (let d = 1; d <= maxDepth; d++) {
-    let bestSc = -Infinity, cand = null, scored = [];
+    let bestSc = -Infinity, cand = null;
+    const scored = [];
     for (const m of root) {
-      let sc = -negamax(applyMove(st, m), d - 1, -Infinity, -bestSc + 1, 1);
+      // con il "rumore" (livelli facili) servono punteggi esatti per tutte le mosse
+      const alpha = opts.noise ? -Infinity : bestSc;
+      let sc = -negamax(applyMove(st, m), d - 1, -Infinity, -alpha, 1);
       if (timeout) break;
       if (opts.noise) sc += Math.random() * opts.noise;
       scored.push([sc, m]);
       if (sc > bestSc) { bestSc = sc; cand = m; }
     }
+    if (timeout && !cand) break;
+    if (cand) { bestMove = cand; bestScore = bestSc; }
     if (timeout) break;
-    bestMove = cand;
     scored.sort((a, b) => b[0] - a[0]);
     root = scored.map(x => x[1]);
-    if (bestSc > 90000) break;
+    if (Math.abs(bestSc) > WIN - 1000) break;
   }
+  line.pop();
+  search.lastScore = bestScore;
   return bestMove;
 }
 
+function sameMove(a, b) {
+  return a.from === b.from && a.path.join() === b.path.join() && a.caps.join() === b.caps.join();
+}
+
+</script>
+<script>
 const $ = id => document.getElementById(id);
 const DIFF = [
-  { name: 'Facile', depth: 1, time: 300, noise: 80 },
-  { name: 'Medio', depth: 3, time: 600, noise: 15 },
-  { name: 'Difficile', depth: 6, time: 1200 },
-  { name: 'Esperto', depth: 14, time: 2500 }
+  { name: 'Facile', depth: 2, time: 300, noise: 90 },
+  { name: 'Medio', depth: 4, time: 600, noise: 20 },
+  { name: 'Difficile', depth: 8, time: 1300 },
+  { name: 'Esperto', depth: 30, time: 2600 }
 ];
 let cfg = { variant: 'italiana', mode: 'cpu', color: 1, diff: 1, hints: true, rotate: false };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('dama-cfg') || '{}')); } catch (e) {}
 if (!VARIANTS[cfg.variant]) cfg.variant = 'italiana';
-let animating = false, promoAt = -1;
-let st, legal, history, sel = null, prefix = [], last = null, over = null, human = 1, thinking = false, token = 0;
+
+// game: impostazioni della partita in corso (restano fisse finché non se ne inizia una nuova)
+let game, st, legal, history, sel = null, prefix = [], last = null, over = null;
+let thinking = false, animating = false, promoAt = -1, token = 0, hint = null;
 
 function saveCfg() { try { localStorage.setItem('dama-cfg', JSON.stringify(cfg)); } catch (e) {} }
-const sideName = s => s === 1 ? 'Bianco' : 'Nero';
-
-function start() {
-  token++; animating = false; thinking = false;
-  st = newGame(cfg.variant);
-  human = cfg.color === 0 ? (Math.random() < .5 ? 1 : -1) : cfg.color;
-  history = []; sel = null; prefix = []; last = null; over = null;
-  refresh();
+function saveGame() {
+  try { localStorage.setItem('dama-game', JSON.stringify({ game, moves: history.map(h => h.idx), over })); } catch (e) {}
 }
-function refresh() {
+const sideName = s => s === 1 ? 'Bianco' : 'Nero';
+const isCpu = () => game.mode === 'cpu';
+const humanTurn = () => !isCpu() || st.side === game.human;
+
+// ---- motore del computer in un worker, per non bloccare lo schermo ----
+let worker = null, wseq = 0;
+const wwait = new Map();
+try {
+  const src = $('engine').textContent + `
+onmessage = e => {
+  const d = e.data, v = VARIANTS[d.key];
+  const s = { key: d.key, v, N: v.size, b: Int8Array.from(d.b), side: d.side, quiet: d.quiet };
+  const m = search(s, d.opts);
+  const ms = legalMoves(s);
+  postMessage({ id: d.id, idx: m ? ms.findIndex(x => sameMove(x, m)) : -1, score: search.lastScore || 0 });
+};`;
+  worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+  worker.onmessage = e => { const f = wwait.get(e.data.id); if (f) { wwait.delete(e.data.id); f(e.data); } };
+  worker.onerror = () => { worker = null; };
+} catch (e) { worker = null; }
+console.log('dama: worker ' + (worker ? 'attivo' : 'non disponibile'));
+
+function think(s, opts) {
+  opts = Object.assign({ rep: repKeys() }, opts);
+  return new Promise(res => {
+    const local = () => setTimeout(() => {
+      const m = search(s, opts);
+      res({ move: m ? legalMoves(s).find(x => sameMove(x, m)) || m : null, score: search.lastScore || 0 });
+    }, 30);
+    if (!worker) return local();
+    const id = ++wseq, ms = legalMoves(s);
+    const timer = setTimeout(() => { if (wwait.has(id)) { wwait.delete(id); worker = null; local(); } }, opts.time + 4000);
+    wwait.set(id, d => { clearTimeout(timer); res({ move: d.idx >= 0 ? ms[d.idx] : null, score: d.score }); });
+    worker.postMessage({ id, key: s.key, b: Array.from(s.b), side: s.side, quiet: s.quiet, opts });
+  });
+}
+const repKeys = () => history.map(h => hashOf(h.st)).concat(hashOf(st));
+
+// ---- partita ----
+function start(saved) {
+  token++; animating = false; thinking = false; hint = null;
+  if (saved) game = saved.game;
+  else game = { variant: cfg.variant, mode: cfg.mode, diff: cfg.diff, human: cfg.color === 0 ? (Math.random() < .5 ? 1 : -1) : cfg.color };
+  st = newGame(game.variant);
+  history = []; sel = null; prefix = []; last = null; over = null;
+  if (saved) {
+    for (const idx of saved.moves) {
+      const ms = legalMoves(st);
+      if (!ms[idx]) break;
+      history.push({ st, last, idx });
+      st = applyMove(st, ms[idx]); last = ms[idx];
+    }
+    over = saved.over || null;
+  }
+  closeAll();
+  refresh(!!saved);
+}
+function refresh(resumed) {
   legal = legalMoves(st);
-  if (!legal.length) over = 'Vince il ' + sideName(-st.side) + '!';
-  else if (st.quiet >= DRAW_PLIES) over = 'Patta (troppe mosse di sole dame senza prese)';
+  if (!over) {
+    if (!legal.length) over = { winner: -st.side, why: 'Nessuna mossa disponibile' };
+    else if (st.quiet >= DRAW_PLIES) over = { winner: 0, why: '25 mosse a testa di sole dame senza prese' };
+    else if (repKeys().filter(k => k === hashOf(st)).length >= 3) over = { winner: 0, why: 'Posizione ripetuta tre volte' };
+    if (over && !resumed) setTimeout(showEnd, 450);
+  }
+  saveGame();
   render();
-  if (!over && cfg.mode === 'cpu' && st.side !== human) cpuTurn();
+  if (!over && isCpu() && st.side !== game.human) cpuTurn();
 }
 function cpuTurn() {
   thinking = true; render();
-  const my = token;
-  setTimeout(() => {
-    const d = DIFF[cfg.diff];
-    const m = search(st, { depth: d.depth, time: d.time, noise: d.noise });
+  const my = token, d = DIFF[game.diff], t0 = Date.now();
+  think(st, { depth: d.depth, time: d.time, noise: d.noise }).then(r => {
     if (my !== token) return;
-    thinking = false;
-    if (m) play(m, true);
-  }, 500);
+    setTimeout(() => {
+      if (my !== token) return;
+      thinking = false;
+      if (r.move) play(r.move); else render();
+    }, Math.max(0, 450 - (Date.now() - t0)));
+  });
 }
 const STEP_MS = 420;
-function play(m, cpu) {
+function play(m) {
   if (animating) return;
-  animating = true;
+  const idx = legal.findIndex(x => sameMove(x, m));
+  if (idx < 0) return;
+  animating = true; hint = null;
   const board = $('board');
   const sqEl = i => board.querySelector(`.sq[data-i="${i}"]`);
   const pcEl = sqEl(m.from).querySelector('.pc');
@@ -387,7 +584,7 @@ function play(m, cpu) {
     if (k && m.caps.length) frames.push({ transform: at(p) + ' scale(1.08)', offset: (k - .5) / (pts.length - 1) });
     frames.push({ transform: at(p) + ' scale(1)', offset: k / (pts.length - 1) });
   });
-  const steps = pts.length - 1, dur = STEP_MS * steps + (m.caps.length ? 0 : 60);
+  const dur = STEP_MS * (pts.length - 1) + (m.caps.length ? 0 : 60);
   const anim = fly.animate(frames, { duration: dur, easing: 'ease-in-out', fill: 'forwards' });
   m.caps.forEach((c, k) => {
     const e = sqEl(c) && sqEl(c).querySelector('.pc');
@@ -396,7 +593,7 @@ function play(m, cpu) {
   const p0 = st.b[m.from], my = token;
   anim.onfinish = () => {
     if (my !== token) { animating = false; return; }
-    history.push({ st, last });
+    history.push({ st, last, idx });
     st = applyMove(st, m); last = m; sel = null; prefix = [];
     promoAt = (Math.abs(p0) === 1 && Math.abs(st.b[m.to]) === 2) ? m.to : -1;
     animating = false;
@@ -405,18 +602,21 @@ function play(m, cpu) {
 }
 function undo() {
   if (!history.length || thinking || animating) return;
-  token++;
-  let h = history.pop();
-  if (cfg.mode === 'cpu') while (h.st.side !== human && history.length) h = history.pop();
-  if (cfg.mode === 'cpu' && h.st.side !== human) { history.push(h); return; }
+  token++; hint = null;
+  // contro il computer torna all'ultima posizione in cui toccava a te
+  let k = history.length - 1;
+  if (isCpu()) while (k >= 0 && history[k].st.side !== game.human) k--;
+  if (k < 0) return;
+  const h = history[k];
+  history.length = k;
   st = h.st; last = h.last; over = null; sel = null; prefix = [];
+  closeAll();
   refresh();
 }
 function prefixOk(m) { for (let i = 0; i < prefix.length; i++) if (m.path[i] !== prefix[i]) return false; return true; }
 
 function tap(i) {
-  if (over || thinking || animating) return;
-  if (cfg.mode === 'cpu' && st.side !== human) return;
+  if (over || thinking || animating || !humanTurn()) return;
   if (sel !== null) {
     const next = legal.filter(m => m.from === sel && prefixOk(m) && m.path[prefix.length] === i);
     if (next.length) {
@@ -425,15 +625,16 @@ function tap(i) {
       if (done.length) { play(done[0]); return; }
       prefix = np; render(); return;
     }
-    if (prefix.length) return;
+    // presa multipla a metà: tocca altrove per ricominciare
+    if (prefix.length && i !== sel && !legal.some(m => m.from === i)) { prefix = []; render(); return; }
   }
-  if (legal.some(m => m.from === i)) { sel = (sel === i ? null : i); prefix = []; }
+  if (legal.some(m => m.from === i)) { sel = (sel === i && !prefix.length) ? null : i; prefix = []; }
   else sel = null;
   render();
 }
 
 function flipped() {
-  if (cfg.mode === 'cpu') return human === -1;
+  if (isCpu()) return game.human === -1;
   return cfg.rotate && st.side === -1;
 }
 
@@ -443,17 +644,20 @@ function render() {
   board.style.gridTemplateColumns = board.style.gridTemplateRows = `repeat(${N},minmax(0,1fr))`;
   board.className = 'board' + (v.orth ? ' orth' : '');
   const fl = flipped();
+  const myTurn = !over && !thinking && humanTurn();
   const movable = new Set(legal.map(m => m.from));
   const cands = sel !== null ? legal.filter(m => m.from === sel && prefixOk(m)) : [];
   const targets = new Set(cands.map(m => m.path[prefix.length]));
   const pending = new Set(); cands.forEach(m => { if (cands.length === 1 || prefix.length) m.caps.slice(0, prefix.length + (cands.length === 1 ? 99 : 0)).forEach(c => pending.add(c)); });
   const lastSq = new Set(last ? [last.from, ...last.path] : []);
+  const hintSq = new Set(hint ? [hint.from, ...hint.path] : []);
   const html = [];
   for (let vr = 0; vr < N; vr++) for (let vc = 0; vc < N; vc++) {
     const r = fl ? N - 1 - vr : vr, c = fl ? N - 1 - vc : vc, i = r * N + c;
     const dark = v.orth ? true : playable(v, r, c);
     let cls = 'sq ' + (v.orth ? ((r + c) % 2 ? 'o1' : 'o2') : (dark ? 'dark' : 'light'));
     if (lastSq.has(i)) cls += ' last';
+    if (hintSq.has(i)) cls += ' hint';
     if (prefix.includes(i)) cls += ' via';
     if (targets.has(i)) cls += ' target';
     let inner = '';
@@ -462,7 +666,7 @@ function render() {
       let pc = 'pc ' + (p > 0 ? 'w' : 'b');
       if (Math.abs(p) === 2) pc += ' king';
       if (i === sel) pc += ' sel';
-      else if (cfg.hints && movable.has(i) && !over && !thinking && (cfg.mode !== 'cpu' || st.side === human)) pc += legal[0].caps.length ? ' must' : ' can';
+      else if (cfg.hints && movable.has(i) && myTurn) pc += legal[0].caps.length ? ' must' : ' can';
       if (pending.has(i)) pc += ' doomed';
       if (i === promoAt) pc += ' promo';
       if (sel !== null && prefix.length && i === sel) pc += ' ghost';
@@ -478,24 +682,104 @@ function render() {
   for (const p of b) { if (p > 0) { w++; if (p === 2) wk++; } else if (p < 0) { bl++; if (p === -2) bk++; } }
   $('cw').textContent = w + (wk ? ` (${wk}♛)` : '');
   $('cb').textContent = bl + (bk ? ` (${bk}♛)` : '');
-  $('vname').textContent = v.name;
+  $('vname').textContent = v.name + (isCpu() ? ' · ' + DIFF[game.diff].name : ' · 2 giocatori');
   let msg;
-  if (over) msg = over;
+  if (over) msg = endTitle();
   else if (thinking) msg = 'Il computer sta pensando…';
-  else if (cfg.mode === 'cpu') msg = st.side === human ? 'Tocca a te (' + sideName(human) + ')' : 'Turno del computer';
+  else if (isCpu()) msg = st.side === game.human ? 'Tocca a te (' + sideName(game.human) + ')' : 'Turno del computer';
   else msg = 'Tocca al ' + sideName(st.side);
-  if (!over && !thinking && legal.length && legal[0].caps.length && (cfg.mode !== 'cpu' || st.side === human)) msg += ' · presa obbligatoria';
+  if (myTurn && legal.length && legal[0].caps.length) msg += ' · presa obbligatoria';
+  if (myTurn && prefix.length) msg = 'Continua la presa · tocca altrove per annullare';
   $('status').textContent = msg;
   $('status').className = 'status' + (over ? ' over' : '');
   $('turnw').classList.toggle('on', !over && st.side === 1);
   $('turnb').classList.toggle('on', !over && st.side === -1);
-  $('undo').disabled = !history.length || thinking;
+  $('undo').disabled = !history.length || thinking || animating;
+  $('hintb').disabled = !myTurn;
 }
+
+// ---- fine partita, patta, abbandono ----
+function endTitle() {
+  if (!over) return '';
+  if (over.winner === 0) return 'Patta';
+  if (isCpu()) return over.winner === game.human ? 'Hai vinto!' : 'Hai perso';
+  return 'Vince il ' + sideName(over.winner) + '!';
+}
+function dialog(o) {
+  $('dicon').textContent = o.icon || '';
+  $('dtitle').textContent = o.title;
+  $('dtext').textContent = o.text || '';
+  const set = (id, label, fn) => { const b = $(id); b.hidden = !label; b.textContent = label || ''; b.onclick = () => { closeAll(); fn && fn(); }; };
+  set('dok', o.ok, o.onOk); set('dalt', o.alt, o.onAlt); set('dcancel', o.cancel || 'Chiudi', o.onCancel);
+  $('dialog').classList.add('open');
+}
+function showEnd() {
+  if (!over) return;
+  const win = over.winner !== 0 && (!isCpu() || over.winner === game.human);
+  dialog({
+    icon: over.winner === 0 ? '🤝' : win ? '🏆' : '😕',
+    title: endTitle(), text: over.why,
+    ok: 'Rivincita', onOk: () => start(),
+    alt: 'Cambia impostazioni', onAlt: openSettings,
+    cancel: 'Guarda la scacchiera'
+  });
+}
+function resign() {
+  if (over) return;
+  const loser = isCpu() ? game.human : st.side;
+  dialog({
+    icon: '⚑', title: 'Abbandonare la partita?', text: isCpu() ? 'La vittoria andrà al computer.' : 'Abbandona il ' + sideName(loser) + '.',
+    ok: 'Abbandona', onOk: () => { token++; thinking = false; over = { winner: -loser, why: 'Il ' + sideName(loser) + ' ha abbandonato' }; saveGame(); render(); setTimeout(showEnd, 200); },
+    cancel: 'Continua a giocare'
+  });
+}
+function offerDraw() {
+  if (over) return;
+  if (!isCpu()) {
+    dialog({
+      icon: '½', title: 'Il ' + sideName(-st.side) + ' accetta la patta?', text: 'Proposta del ' + sideName(st.side) + '.',
+      ok: 'Accetta', onOk: () => { over = { winner: 0, why: 'Patta concordata' }; saveGame(); render(); setTimeout(showEnd, 200); },
+      cancel: 'Rifiuta'
+    });
+    return;
+  }
+  if (!humanTurn() || thinking) return toast('Aspetta il tuo turno');
+  thinking = true; render();
+  const my = token;
+  // il computer valuta la posizione dal suo punto di vista
+  const s = Object.assign({}, st, { side: -st.side, h: undefined });
+  think(s, { depth: 8, time: 700 }).then(r => {
+    if (my !== token) return;
+    thinking = false;
+    if (r.score <= 40) { over = { winner: 0, why: 'Il computer ha accettato la patta' }; saveGame(); render(); setTimeout(showEnd, 200); }
+    else { render(); toast('Il computer rifiuta la patta: pensa di essere in vantaggio'); }
+  });
+}
+function giveHint() {
+  if (!humanTurn() || thinking || animating || over) return;
+  thinking = true; render();
+  const my = token;
+  think(st, { depth: 30, time: 1000 }).then(r => {
+    if (my !== token) return;
+    thinking = false;
+    if (r.move) { hint = r.move; sel = r.move.from; prefix = []; }
+    render();
+  });
+}
+let toastT;
+function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), 2800); }
+function closeAll() { document.querySelectorAll('.modal.open').forEach(m => m.classList.remove('open')); }
 
 $('board').addEventListener('click', e => { const s = e.target.closest('.sq'); if (s) tap(+s.dataset.i); });
 $('undo').onclick = undo;
-$('newg').onclick = () => { animating = false; start(); };
-window.addEventListener('resize', () => st && render());
+$('hintb').onclick = giveHint;
+$('gamem').onclick = () => { $('mdraw').disabled = $('mresign').disabled = !!over; $('gmenu').classList.add('open'); };
+$('mnew').onclick = () => { closeAll(); start(); };
+$('mdraw').onclick = () => { closeAll(); offerDraw(); };
+$('mresign').onclick = () => { closeAll(); resign(); };
+$('mclose').onclick = closeAll;
+document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m) m.classList.remove('open'); }));
+window.addEventListener('resize', () => st && !animating && render());
 
 // impostazioni
 const vsel = $('svariant');
@@ -505,14 +789,15 @@ function syncForm() {
   vsel.value = cfg.variant; $('smode').value = cfg.mode; $('scolor').value = cfg.color; $('sdiff').value = cfg.diff;
   $('shints').checked = cfg.hints; $('srotate').checked = cfg.rotate; showDesc(); toggleRows();
 }
-function showDesc() { const v = VARIANTS[vsel.value]; $('vdesc').textContent = v.desc; }
+function showDesc() { $('vdesc').textContent = VARIANTS[vsel.value].desc; }
 function toggleRows() { const cpu = $('smode').value === 'cpu'; $('rowcolor').hidden = !cpu; $('rowdiff').hidden = !cpu; $('rowrotate').hidden = cpu; }
 vsel.onchange = showDesc; $('smode').onchange = toggleRows;
-$('opts').onclick = () => { syncForm(); $('settings').classList.add('open'); };
+function openSettings() { syncForm(); $('settings').classList.add('open'); }
+$('opts').onclick = openSettings;
 $('sclose').onclick = () => $('settings').classList.remove('open');
 $('sapply').onclick = () => {
   cfg = { variant: vsel.value, mode: $('smode').value, color: +$('scolor').value, diff: +$('sdiff').value, hints: $('shints').checked, rotate: $('srotate').checked };
-  saveCfg(); $('settings').classList.remove('open'); start();
+  saveCfg(); closeAll(); start();
 };
 $('rulesbtn').onclick = () => { $('rtitle').textContent = st.v.name; $('rtext').textContent = st.v.desc; $('rules').classList.add('open'); };
 $('rclose').onclick = () => $('rules').classList.remove('open');
@@ -521,15 +806,20 @@ $('rclose').onclick = () => $('rules').classList.remove('open');
 if (window.DamaApp) {
   $('rowupd').hidden = false;
   try { $('sver').textContent = 'Versione ' + DamaApp.version(); } catch (e) {}
-  $('supd').onclick = () => { $('settings').classList.remove('open'); DamaApp.checkUpdates(); };
+  $('supd').onclick = () => { closeAll(); DamaApp.checkUpdates(); };
 }
 
-// tasto Indietro di Android: chiude prima le finestre aperte
+// tasto Indietro di Android: chiude prima finestre e selezioni
 window.damaBack = () => {
   const open = document.querySelector('.modal.open');
   if (open) { open.classList.remove('open'); return true; }
-  if (sel !== null) { sel = null; prefix = []; render(); return true; }
+  if (sel !== null || hint) { sel = null; prefix = []; hint = null; render(); return true; }
   return false;
 };
-start();
+
+// riprende la partita salvata, se c'è
+let saved = null;
+try { saved = JSON.parse(localStorage.getItem('dama-game') || 'null'); } catch (e) {}
+if (saved && saved.game && VARIANTS[saved.game.variant] && Array.isArray(saved.moves)) start(saved);
+else start();
 </script></body></html>

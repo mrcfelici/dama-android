@@ -7,13 +7,19 @@ on:
       - '.github/scripts/**'
       - '.github/workflows/test.yml'
       - 'README.md'
+      - 'web-src/**'
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  test:
+    # prima si prova l'app su un telefono virtuale: se si chiude, niente nuova versione
+    uses: ./.github/workflows/test.yml
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

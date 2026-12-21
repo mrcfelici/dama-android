@@ -24,5 +24,8 @@ echo "=== CRASH ==="
 cat crash.txt
 echo "=== LOG APP ==="
 grep -iE "damavarianti|AndroidRuntime|FATAL|chromium" logcat.txt | tail -80
+echo '=== CONSOLE JS ==='
+grep -E 'CONSOLE|dama:' logcat.txt | tail -20
+if grep -qE 'Uncaught' logcat.txt; then echo 'ERRORE JAVASCRIPT'; exit 1; fi
 if grep -q 'FATAL EXCEPTION' crash.txt; then echo 'CRASH RILEVATO'; exit 1; fi
 exit 0

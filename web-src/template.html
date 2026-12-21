@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#2b1d14">
+<title>Dama</title>
+<!--FONTLINK-->
+<style>
+/*FONTS*/
+:root{--bg:#1d1611;--panel:#2b2019;--ink:#f3e9dc;--mute:#b9a690;--accent:#e0a458;--light:#ecd9b8;--dark:#8a5a3b;--must:#ff7a59}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;background:radial-gradient(120% 80% at 50% 0%,#3a2a1f 0%,var(--bg) 60%);color:var(--ink);font-family:Inter,system-ui,sans-serif}
+.app{max-width:640px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;padding:14px 12px 18px;gap:12px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:26px;margin:0;letter-spacing:.3px}
+#vname{color:var(--mute);font-size:13px;margin-top:2px}
+.icon{background:var(--panel);border:1px solid #4a3a2e;color:var(--ink);border-radius:12px;height:42px;min-width:42px;padding:0 12px;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit}
+.icon:disabled{opacity:.4}
+.score{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border-radius:14px;padding:10px 14px;border:1px solid #3d2f25}
+.pl{display:flex;align-items:center;gap:8px;font-weight:600;opacity:.6;transition:.2s}
+.pl.on{opacity:1}
+.mini{width:18px;height:18px;border-radius:50%}
+.mini.w{background:#f6efe4;box-shadow:inset 0 -2px 0 #c9b9a3}
+.mini.b{background:#3b1f1a;box-shadow:inset 0 -2px 0 #1a0c09,0 0 0 1px #6a3f33}
+.pl.on .mini{outline:2px solid var(--accent);outline-offset:2px}
+.status{text-align:center;font-size:14px;color:var(--mute);min-height:20px}
+.status.over{color:var(--accent);font-weight:600;font-size:17px}
+.wrap{display:flex;justify-content:center}
+.board{position:relative;width:min(100%,calc(100vh - 250px));aspect-ratio:1;display:grid;border-radius:10px;overflow:hidden;box-shadow:0 0 0 6px #4a2f1f,0 0 0 8px #2a1a10,0 18px 40px rgba(0,0,0,.5);touch-action:manipulation;min-width:260px}
+.sq{position:relative;min-width:0;min-height:0;overflow:visible;transition:background-color .35s}
+.light{background:var(--light)}
+.dark{background:var(--dark)}
+.o1{background:#c9a27a}.o2{background:#b88d64}
+.orth .sq{box-shadow:inset 0 0 0 .5px rgba(60,35,20,.35)}
+.sq.last{background-image:linear-gradient(rgba(255,214,120,.28),rgba(255,214,120,.28))}
+.sq.via{background-image:linear-gradient(rgba(120,200,255,.3),rgba(120,200,255,.3))}
+.dot{position:absolute;left:34%;top:34%;width:32%;height:32%;border-radius:50%;animation:fadein .35s ease;background:rgba(255,236,170,.85);box-shadow:0 0 10px rgba(255,220,130,.9);pointer-events:none}
+.sq.target{cursor:pointer}
+.pc{position:absolute;left:10%;top:10%;width:80%;height:80%;border-radius:50%;transition:transform .3s cubic-bezier(.3,.7,.3,1),opacity .4s,outline-color .3s}
+.pc.fly{z-index:5;left:0;top:0;pointer-events:none;transition:none}
+.pc.promo{animation:promo .6s ease}
+.pc.w{background:radial-gradient(circle at 35% 30%,#fffaf2,#e6d8c3 60%,#c8b59b);box-shadow:0 3px 0 #a8937a,0 5px 8px rgba(0,0,0,.4)}
+.pc.b{background:radial-gradient(circle at 35% 30%,#7a3a2e,#4a211b 60%,#2c120e);box-shadow:0 3px 0 #1a0906,0 5px 8px rgba(0,0,0,.5)}
+.pc::after{content:"";position:absolute;inset:14%;border-radius:50%;border:2px solid rgba(0,0,0,.12)}
+.pc.b::after{border-color:rgba(255,255,255,.1)}
+.pc span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:var(--kfs,20px);line-height:0;z-index:1;color:var(--accent);text-shadow:0 1px 0 rgba(0,0,0,.4)}
+.pc.w span{color:#b87d2e}
+.pc.sel{transform:translateY(-3px) scale(1.06);outline:3px solid #ffd27a;outline-offset:1px}
+.pc.can{outline:2px solid rgba(255,230,160,.45);outline-offset:1px}
+.pc.must{outline:3px solid var(--must);outline-offset:1px;animation:pulse 1.2s infinite}
+.pc.doomed{opacity:.45}
+.pc.ghost{opacity:.5}
+@keyframes fadein{from{opacity:0;transform:scale(.4)}}
+@keyframes promo{40%{transform:scale(1.18)}}
+@keyframes pulse{50%{outline-color:rgba(255,122,89,.3)}}
+.bar{display:flex;gap:8px;justify-content:center}
+.bar .icon{flex:1;max-width:200px}
+.modal{position:fixed;inset:0;background:rgba(10,6,4,.7);display:none;align-items:flex-end;justify-content:center;z-index:9}
+.modal.open{display:flex}
+.sheet{background:var(--panel);width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:20px 18px 26px;max-height:92vh;overflow:auto;border-top:1px solid #4a3a2e}
+.sheet h2{font-family:Fraunces,Georgia,serif;margin:0 0 14px;font-size:22px}
+.row{margin-bottom:14px}
+.row label{display:block;font-size:13px;color:var(--mute);margin-bottom:6px}
+select{width:100%;height:44px;border-radius:10px;background:#1f1712;color:var(--ink);border:1px solid #4a3a2e;padding:0 10px;font-size:16px;font-family:inherit}
+.check{display:flex;align-items:center;gap:10px;font-size:15px}
+.check input{width:20px;height:20px;accent-color:var(--accent)}
+.desc{font-size:13.5px;line-height:1.5;color:#dccbb5;background:#1f1712;border-radius:10px;padding:10px 12px;margin-top:8px}
+.primary{width:100%;height:48px;border:0;border-radius:12px;background:var(--accent);color:#2a1a0e;font-weight:700;font-size:16px;cursor:pointer;margin-top:6px;font-family:inherit}
+.ghostbtn{width:100%;height:44px;border:1px solid #4a3a2e;border-radius:12px;background:transparent;color:var(--ink);font-size:15px;margin-top:8px;cursor:pointer;font-family:inherit}
+.sq.hint{background-image:linear-gradient(rgba(120,255,170,.35),rgba(120,255,170,.35))}
+.bar .icon{font-size:14px;padding:0 8px;white-space:nowrap;flex:1 1 0;min-width:0}
+.ver{text-align:center;color:var(--mute);font-size:12px;margin-top:8px}
+.ghostbtn:disabled{opacity:.4}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:#3a2b20;color:var(--ink);border:1px solid #5a4636;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.3s;z-index:20;max-width:90vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.modal.center{align-items:center}
+.modal.center .sheet{border-radius:20px;max-width:380px;margin:16px;text-align:center}
+.endicon{font-size:46px;line-height:1;margin-bottom:6px}
+.endsub{color:var(--mute);font-size:14px;margin:-6px 0 16px}
+.menu .ghostbtn{text-align:left;padding:0 14px}
+.danger{color:#ff9a80!important;border-color:#6a3a30!important}
+@media (orientation:landscape) and (max-height:620px){
+  .app{max-width:none;display:grid;grid-template-columns:auto minmax(230px,330px);grid-template-areas:"board header" "board score" "board status" "board bar" "board .";grid-template-rows:auto auto auto auto 1fr;column-gap:18px;row-gap:10px;justify-content:center;align-content:center;min-height:100vh;padding:10px 14px}
+  header{grid-area:header}.score{grid-area:score}.status{grid-area:status}.bar{grid-area:bar;flex-wrap:wrap}
+  .wrap{grid-area:board;align-items:center}
+  .board{width:calc(100vh - 36px);min-width:0}
+  .bar .icon{max-width:none}
+  .sheet{max-height:100vh}
+}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div><h1>Dama</h1><div id="vname"></div></div>
+    <div style="display:flex;gap:8px"><button class="icon" id="rulesbtn" aria-label="Regole">?</button><button class="icon" id="opts" aria-label="Impostazioni">⚙︎</button></div>
+  </header>
+  <div class="score">
+    <div class="pl" id="turnw"><div class="mini w"></div>Bianco <span id="cw"></span></div>
+    <div class="pl" id="turnb"><span id="cb"></span> Nero<div class="mini b"></div></div>
+  </div>
+  <div class="status" id="status"></div>
+  <div class="wrap"><div id="board" class="board"></div></div>
+  <div class="bar"><button class="icon" id="undo">↶ Annulla</button><button class="icon" id="hintb">💡 Suggerisci</button><button class="icon" id="gamem">Partita ▾</button></div>
+</div>
+
+<div class="modal" id="settings"><div class="sheet">
+  <h2>Impostazioni</h2>
+  <div class="row"><label>Variante</label><select id="svariant"></select><div class="desc" id="vdesc"></div></div>
+  <div class="row"><label>Modalità</label><select id="smode"><option value="cpu">Contro il computer</option><option value="pvp">Due giocatori (stesso telefono)</option></select></div>
+  <div class="row" id="rowcolor"><label>Giochi con</label><select id="scolor"><option value="1">Bianco</option><option value="-1">Nero</option><option value="0">Casuale</option></select></div>
+  <div class="row" id="rowdiff"><label>Difficoltà</label><select id="sdiff"></select></div>
+  <div class="row" id="rowrotate"><label class="check"><input type="checkbox" id="srotate">Ruota la scacchiera a ogni turno</label></div>
+  <div class="row"><label class="check"><input type="checkbox" id="shints">Evidenzia i pezzi che possono muovere</label></div>
+  <button class="primary" id="sapply">Inizia nuova partita</button>
+  <div class="row" id="rowupd" hidden style="margin-top:14px"><button class="ghostbtn" id="supd">Controlla aggiornamenti</button><div class="ver" id="sver"></div></div>
+  <button class="ghostbtn" id="sclose">Chiudi</button>
+</div></div>
+
+<div class="modal" id="rules"><div class="sheet">
+  <h2 id="rtitle"></h2><div class="desc" id="rtext"></div>
+  <button class="ghostbtn" id="rclose">Chiudi</button>
+</div></div>
+<div class="modal" id="gmenu"><div class="sheet menu">
+  <h2>Partita</h2>
+  <button class="ghostbtn" id="mnew">＋ Nuova partita</button>
+  <button class="ghostbtn" id="mdraw">½ Proponi la patta</button>
+  <button class="ghostbtn danger" id="mresign">⚑ Abbandona</button>
+  <button class="ghostbtn" id="mclose" style="text-align:center">Chiudi</button>
+</div></div>
+
+<div class="modal center" id="dialog"><div class="sheet">
+  <div class="endicon" id="dicon"></div>
+  <h2 id="dtitle"></h2><div class="endsub" id="dtext"></div>
+  <button class="primary" id="dok"></button>
+  <button class="ghostbtn" id="dalt"></button>
+  <button class="ghostbtn" id="dcancel"></button>
+</div></div>
+
+<div class="toast" id="toast"></div>
+<script id="engine">
